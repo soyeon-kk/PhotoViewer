@@ -3,13 +3,15 @@ package com.example.photoviewer;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;   // ⬅ 추가
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import android.content.Intent;
 import android.os.AsyncTask;
 import android.os.Bundle;
-import android.view.View;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -27,6 +29,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView textView;
     private RecyclerView recyclerView;
     private SwipeRefreshLayout swipeRefresh;
+    private EditText searchEdit;
+    private PostAdapter adapter;
 
     private final String SERVER_URL = FileUtils.BASE + "/api_root/Post/";
 
@@ -38,41 +42,40 @@ public class MainActivity extends AppCompatActivity {
         textView = findViewById(R.id.textView);
         recyclerView = findViewById(R.id.recyclerView);
         swipeRefresh = findViewById(R.id.swipeRefresh);
+        searchEdit = findViewById(R.id.searchEdit);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
+
+        adapter = new PostAdapter(this, new ArrayList<>());
+        recyclerView.setAdapter(adapter);
 
         Button btnNewPost = findViewById(R.id.btnNewPost);
         btnNewPost.setOnClickListener(v ->
                 startActivity(new Intent(MainActivity.this, PostUploadActivity.class))
         );
 
-        // 최초 로드
         loadPosts();
 
-        // 끌어당겨 새로고침 리스너
         swipeRefresh.setOnRefreshListener(() -> {
-            // 다시 로드
             new LoadPostsTask(){
                 @Override
                 protected void onPostExecute(List<PostItem> posts) {
                     super.onPostExecute(posts);
-                    swipeRefresh.setRefreshing(false);  // 스피너 끄기
+                    swipeRefresh.setRefreshing(false);
                 }
             }.execute(SERVER_URL);
         });
-        //
+
+        searchEdit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (adapter != null) adapter.getFilter().filter(s);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
     }
 
     private void loadPosts() {
         new LoadPostsTask().execute(SERVER_URL);
-    }
-
-    public void onClickDownload(View v) {
-        loadPosts();
-    }
-
-    public void onClickUpload(View v) {
-        startActivity(new Intent(MainActivity.this, PostUploadActivity.class));
-        android.widget.Toast.makeText(getApplicationContext(), "Upload", android.widget.Toast.LENGTH_LONG).show();
     }
 
     private class LoadPostsTask extends AsyncTask<String, Void, List<PostItem>> {
@@ -99,7 +102,6 @@ public class MainActivity extends AppCompatActivity {
                         String date = obj.optString("published_date", "");
                         String image = obj.optString("image", "");
                         String author = obj.optString("author", "Anonymous");
-
                         posts.add(new PostItem(id, title, text, date, image, author));
                     }
                 }
@@ -113,9 +115,14 @@ public class MainActivity extends AppCompatActivity {
         protected void onPostExecute(List<PostItem> posts) {
             if (posts.isEmpty()) {
                 textView.setText("게시글이 없습니다.");
+                adapter = new PostAdapter(MainActivity.this, new ArrayList<>());
+                recyclerView.setAdapter(adapter);
             } else {
                 textView.setText("게시글 " + posts.size() + "개 불러옴");
-                recyclerView.setAdapter(new PostAdapter(MainActivity.this, posts));
+                adapter = new PostAdapter(MainActivity.this, posts);
+                recyclerView.setAdapter(adapter);
+                CharSequence q = searchEdit.getText();
+                if (q != null && q.length() > 0) adapter.getFilter().filter(q);
             }
         }
     }
