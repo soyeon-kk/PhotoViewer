@@ -16,6 +16,7 @@
 
         <activity android:name=".PostUploadActivity" />
         <activity android:name=".PostEditActivity" />
+        <activity android:name=".PostDetailActivity" />
 
         <activity
             android:name=".MainActivity"

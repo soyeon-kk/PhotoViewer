@@ -115,12 +115,10 @@ public class MainActivity extends AppCompatActivity {
         protected void onPostExecute(List<PostItem> posts) {
             if (posts.isEmpty()) {
                 textView.setText("게시글이 없습니다.");
-                adapter = new PostAdapter(MainActivity.this, new ArrayList<>());
-                recyclerView.setAdapter(adapter);
+                adapter.updateData(new ArrayList<>());
             } else {
                 textView.setText("게시글 " + posts.size() + "개 불러옴");
-                adapter = new PostAdapter(MainActivity.this, posts);
-                recyclerView.setAdapter(adapter);
+                adapter.updateData(posts);
                 CharSequence q = searchEdit.getText();
                 if (q != null && q.length() > 0) adapter.getFilter().filter(q);
             }

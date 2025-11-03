@@ -3,48 +3,36 @@ package com.example.photoviewer;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
 import android.widget.*;
-import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
+import android.view.*;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.appcompat.app.AlertDialog;
 import com.squareup.picasso.Picasso;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import android.widget.Filter;
+import android.widget.Filterable;
 
 public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> implements Filterable {
 
     private final Context context;
-    private final List<PostItem> original = new ArrayList<>(); // 전체
-    private final List<PostItem> items = new ArrayList<>();    // 화면에 보여줄 목록
+    private final List<PostItem> all;      // 원본
+    private final List<PostItem> shown;    // 표시용(필터 결과)
 
-    public PostAdapter(Context context, List<PostItem> initial) {
+    public PostAdapter(Context context, List<PostItem> postList) {
         this.context = context;
-        if (initial != null) {
-            original.addAll(initial);
-            items.addAll(initial);
-        }
+        this.all = new ArrayList<>(postList);
+        this.shown = new ArrayList<>(postList);
+        setHasStableIds(true);
     }
 
-    /** 서버에서 새 데이터가 오면 교체 */
-    public void replaceAll(List<PostItem> data) {
-        original.clear();
-        items.clear();
-        if (data != null) {
-            original.addAll(data);
-            items.addAll(data);
-        }
-        notifyDataSetChanged();
-    }
-
-    static class ViewHolder extends RecyclerView.ViewHolder {
+    public static class ViewHolder extends RecyclerView.ViewHolder {
+        View root;
         ImageView imageView;
         TextView title, date;
         Button btnEdit, btnDelete;
-        ViewHolder(View v) {
+        public ViewHolder(View v) {
             super(v);
+            root = v;
             imageView = v.findViewById(R.id.imageView);
             title = v.findViewById(R.id.title);
             date = v.findViewById(R.id.date);
@@ -53,81 +41,135 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> im
         }
     }
 
-    @NonNull @Override
-    public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+    @Override public long getItemId(int position) {
+        return shown.get(position).getId();
+    }
+
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
         View v = LayoutInflater.from(context).inflate(R.layout.item_post, parent, false);
         return new ViewHolder(v);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull ViewHolder holder, int pos) {
-        PostItem post = items.get(pos);
-        holder.title.setText(post.getTitle());
-        holder.date.setText(post.getDate());
+    public void onBindViewHolder(ViewHolder h, int pos) {
+        PostItem post = shown.get(pos);
+        h.title.setText(post.getTitle());
+        h.date.setText(post.getDate());
 
         String url = FileUtils.normalizeImageUrl(post.getImageUrl());
         if (url != null && !url.isEmpty()) {
-            Picasso.get().load(url).placeholder(R.drawable.placeholder).into(holder.imageView);
+            Picasso.get().load(url).placeholder(R.drawable.placeholder).into(h.imageView);
         } else {
-            holder.imageView.setImageResource(R.drawable.placeholder);
+            h.imageView.setImageResource(R.drawable.placeholder);
         }
 
-        holder.btnEdit.setOnClickListener(v -> {
-            Intent intent = new Intent(context, PostEditActivity.class);
-            intent.putExtra("id", post.getId());
-            intent.putExtra("title", post.getTitle());
-            intent.putExtra("text", post.getText());
-            intent.putExtra("imageUrl", post.getImageUrl());
+        h.root.setOnClickListener(v -> {
+            int p = h.getBindingAdapterPosition();
+            if (p == RecyclerView.NO_POSITION) return;
+            PostItem item = shown.get(p);
+            Intent intent = new Intent(context, PostDetailActivity.class);
+            intent.putExtra("id", item.getId());
+            intent.putExtra("title", item.getTitle());
+            intent.putExtra("date", item.getDate());
+            intent.putExtra("body", item.getText());
+            intent.putExtra("image", FileUtils.normalizeImageUrl(item.getImageUrl()));
             context.startActivity(intent);
         });
 
-        holder.btnDelete.setOnClickListener(v -> {
+        h.btnEdit.setOnClickListener(v -> {
+            int p = h.getBindingAdapterPosition();
+            if (p == RecyclerView.NO_POSITION) return;
+            PostItem item = shown.get(p);
+            Intent intent = new Intent(context, PostEditActivity.class);
+            intent.putExtra("id", item.getId());
+            intent.putExtra("title", item.getTitle());
+            intent.putExtra("text", item.getText());
+            intent.putExtra("imageUrl", item.getImageUrl());
+            context.startActivity(intent);
+        });
+
+        h.btnDelete.setOnClickListener(v -> {
+            int p = h.getBindingAdapterPosition();
+            if (p == RecyclerView.NO_POSITION) return;
+            PostItem item = shown.get(p);
+
             new AlertDialog.Builder(context)
                     .setTitle("삭제 확인")
                     .setMessage("이 게시글을 삭제할까요?")
-                    .setPositiveButton("삭제", (d, w) -> new Thread(() -> {
-                        boolean success = PostUploader.deletePost(post.getId());
-                        ((Activity) context).runOnUiThread(() ->
-                                Toast.makeText(context, success ? "삭제됨" : "삭제 실패", Toast.LENGTH_SHORT).show()
-                        );
-                    }).start())
+                    .setPositiveButton("삭제", (d, w) -> {
+                        new Thread(() -> {
+                            boolean ok = PostUploader.deletePost(item.getId());
+                            ((Activity) context).runOnUiThread(() -> {
+                                Toast.makeText(context, ok ? "삭제됨" : "삭제 실패", Toast.LENGTH_SHORT).show();
+                                if (ok) {
+                                    // shown/all 둘 다 제거 후 갱신
+                                    removeById(item.getId());
+                                }
+                            });
+                        }).start();
+                    })
                     .setNegativeButton("취소", null)
                     .show();
         });
     }
 
-    @Override public int getItemCount() { return items.size(); }
+    private void removeById(int id) {
+        for (Iterator<PostItem> it = all.iterator(); it.hasNext();) {
+            if (it.next().getId() == id) { it.remove(); break; }
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i).getId() == id) {
+                shown.remove(i);
+                notifyItemRemoved(i);
+                return;
+            }
+        }
+        notifyDataSetChanged();
+    }
 
-    // --- Filterable 구현: 제목/본문에 query 포함되면 통과 (대소문자 무시) ---
+    @Override public int getItemCount() { return shown.size(); }
+
     @Override
     public Filter getFilter() {
         return new Filter() {
-            @Override protected FilterResults performFiltering(CharSequence cs) {
-                String q = cs == null ? "" : cs.toString().trim().toLowerCase();
-                List<PostItem> out = new ArrayList<>();
-                if (q.isEmpty()) {
-                    out.addAll(original);
+            @Override
+            protected FilterResults performFiltering(CharSequence q) {
+                String s = q == null ? "" : q.toString().trim().toLowerCase(Locale.ROOT);
+                List<PostItem> res;
+                if (s.isEmpty()) {
+                    res = new ArrayList<>(all);
                 } else {
-                    for (PostItem p : original) {
+                    res = new ArrayList<>();
+                    for (PostItem p : all) {
                         String t = p.getTitle() == null ? "" : p.getTitle();
                         String body = p.getText() == null ? "" : p.getText();
-                        if (t.toLowerCase().contains(q) || body.toLowerCase().contains(q)) {
-                            out.add(p);
+                        if (t.toLowerCase(Locale.ROOT).contains(s) || body.toLowerCase(Locale.ROOT).contains(s)) {
+                            res.add(p);
                         }
                     }
                 }
                 FilterResults fr = new FilterResults();
-                fr.values = out;
-                fr.count = out.size();
+                fr.values = res;
+                fr.count = res.size();
                 return fr;
             }
 
             @SuppressWarnings("unchecked")
-            @Override protected void publishResults(CharSequence cs, FilterResults results) {
-                items.clear();
-                if (results.values != null) items.addAll((List<PostItem>) results.values);
+            @Override
+            protected void publishResults(CharSequence constraint, FilterResults results) {
+                shown.clear();
+                shown.addAll((List<PostItem>) results.values);
                 notifyDataSetChanged();
             }
         };
+    }
+
+    public void updateData(List<PostItem> newData) {
+        all.clear();
+        all.addAll(newData);
+        shown.clear();
+        shown.addAll(newData);
+        notifyDataSetChanged();
     }
 }
