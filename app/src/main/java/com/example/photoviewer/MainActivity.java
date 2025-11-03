@@ -4,8 +4,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.widget.SwitchCompat;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.text.Editable;
@@ -32,21 +35,41 @@ public class MainActivity extends AppCompatActivity {
     private EditText searchEdit;
     private PostAdapter adapter;
 
+    private SwitchCompat switchDarkMode;
+    private SharedPreferences prefs;
+
     private final String SERVER_URL = FileUtils.BASE + "/api_root/Post/";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // 앱 전용 SharedPreferences 사용
+        prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
+        applySavedNightMode();
+
         setContentView(R.layout.activity_main);
 
         textView = findViewById(R.id.textView);
         recyclerView = findViewById(R.id.recyclerView);
         swipeRefresh = findViewById(R.id.swipeRefresh);
         searchEdit = findViewById(R.id.searchEdit);
-        recyclerView.setLayoutManager(new LinearLayoutManager(this));
+        switchDarkMode = findViewById(R.id.switchDarkMode);
 
+        recyclerView.setLayoutManager(new LinearLayoutManager(this));
         adapter = new PostAdapter(this, new ArrayList<>());
         recyclerView.setAdapter(adapter);
+
+        // 다크모드 스위치 초기 상태
+        int mode = prefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        switchDarkMode.setChecked(mode == AppCompatDelegate.MODE_NIGHT_YES);
+        switchDarkMode.setOnCheckedChangeListener((btn, isChecked) -> {
+            int newMode = isChecked ? AppCompatDelegate.MODE_NIGHT_YES
+                    : AppCompatDelegate.MODE_NIGHT_NO;
+            prefs.edit().putInt("night_mode", newMode).apply();
+            AppCompatDelegate.setDefaultNightMode(newMode);
+            recreate();
+        });
 
         Button btnNewPost = findViewById(R.id.btnNewPost);
         btnNewPost.setOnClickListener(v ->
@@ -56,7 +79,7 @@ public class MainActivity extends AppCompatActivity {
         loadPosts();
 
         swipeRefresh.setOnRefreshListener(() -> {
-            new LoadPostsTask(){
+            new LoadPostsTask() {
                 @Override
                 protected void onPostExecute(List<PostItem> posts) {
                     super.onPostExecute(posts);
@@ -66,12 +89,17 @@ public class MainActivity extends AppCompatActivity {
         });
 
         searchEdit.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) {
                 if (adapter != null) adapter.getFilter().filter(s);
             }
             @Override public void afterTextChanged(Editable s) {}
         });
+    }
+
+    private void applySavedNightMode() {
+        int saved = prefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        AppCompatDelegate.setDefaultNightMode(saved);
     }
 
     private void loadPosts() {
@@ -120,7 +148,9 @@ public class MainActivity extends AppCompatActivity {
                 textView.setText("게시글 " + posts.size() + "개 불러옴");
                 adapter.updateData(posts);
                 CharSequence q = searchEdit.getText();
-                if (q != null && q.length() > 0) adapter.getFilter().filter(q);
+                if (q != null && q.length() > 0) {
+                    adapter.getFilter().filter(q);
+                }
             }
         }
     }

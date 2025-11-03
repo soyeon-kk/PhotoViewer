@@ -30,7 +30,7 @@ public class PostDetailActivity extends AppCompatActivity {
         if (img == null || img.isEmpty()) {
             img = intent.getStringExtra("imageUrl");
         }
-        final String imageUrl = FileUtils.normalizeImageUrl(img); // ★ 람다에서 쓸 final 변수
+        final String imageUrl = FileUtils.normalizeImageUrl(img); // 람다에서 쓸 final 변수
 
         titleText.setText(title != null ? title : "");
         dateText.setText(date   != null ? date  : "");
