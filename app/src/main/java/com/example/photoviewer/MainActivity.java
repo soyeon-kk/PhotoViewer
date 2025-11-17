@@ -25,6 +25,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
@@ -38,13 +39,17 @@ public class MainActivity extends AppCompatActivity {
     private SwitchCompat switchDarkMode;
     private SharedPreferences prefs;
 
+    private Button btnFilterAll, btnFilterEnter, btnFilterExit;
+
+    private List<PostItem> originalList = new ArrayList<>();
+    private List<PostItem> filteredList = new ArrayList<>();
+
     private final String SERVER_URL = FileUtils.BASE + "/api_root/Post/";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // 앱 전용 SharedPreferences 사용
         prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
         applySavedNightMode();
 
@@ -56,15 +61,20 @@ public class MainActivity extends AppCompatActivity {
         searchEdit = findViewById(R.id.searchEdit);
         switchDarkMode = findViewById(R.id.switchDarkMode);
 
+        btnFilterAll = findViewById(R.id.btnFilterAll);
+        btnFilterEnter = findViewById(R.id.btnFilterEnter);
+        btnFilterExit = findViewById(R.id.btnFilterExit);
+
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new PostAdapter(this, new ArrayList<>());
+        adapter = new PostAdapter(this, filteredList);
         recyclerView.setAdapter(adapter);
 
-        // 다크모드 스위치 초기 상태
+        // 다크모드 스위치
         int mode = prefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
         switchDarkMode.setChecked(mode == AppCompatDelegate.MODE_NIGHT_YES);
         switchDarkMode.setOnCheckedChangeListener((btn, isChecked) -> {
-            int newMode = isChecked ? AppCompatDelegate.MODE_NIGHT_YES
+            int newMode = isChecked
+                    ? AppCompatDelegate.MODE_NIGHT_YES
                     : AppCompatDelegate.MODE_NIGHT_NO;
             prefs.edit().putInt("night_mode", newMode).apply();
             AppCompatDelegate.setDefaultNightMode(newMode);
@@ -75,6 +85,11 @@ public class MainActivity extends AppCompatActivity {
         btnNewPost.setOnClickListener(v ->
                 startActivity(new Intent(MainActivity.this, PostUploadActivity.class))
         );
+
+        // 🔥 필터 버튼 클릭 이벤트
+        btnFilterAll.setOnClickListener(v -> applyFilter("all"));
+        btnFilterEnter.setOnClickListener(v -> applyFilter("enter"));
+        btnFilterExit.setOnClickListener(v -> applyFilter("exit"));
 
         loadPosts();
 
@@ -91,7 +106,7 @@ public class MainActivity extends AppCompatActivity {
         searchEdit.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) {
-                if (adapter != null) adapter.getFilter().filter(s);
+                adapter.getFilter().filter(s);
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -104,6 +119,28 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadPosts() {
         new LoadPostsTask().execute(SERVER_URL);
+    }
+
+    private void applyFilter(String type) {
+        filteredList.clear();
+
+        for (PostItem item : originalList) {
+            String text = item.getText();
+
+            switch (type) {
+                case "enter":
+                    if (text.contains("입장")) filteredList.add(item);
+                    break;
+                case "exit":
+                    if (text.contains("퇴장")) filteredList.add(item);
+                    break;
+                default:
+                    filteredList.add(item);
+                    break;
+            }
+        }
+
+        adapter.updateData(filteredList);
     }
 
     private class LoadPostsTask extends AsyncTask<String, Void, List<PostItem>> {
@@ -127,10 +164,13 @@ public class MainActivity extends AppCompatActivity {
                         int id = obj.optInt("id", 0);
                         String title = obj.optString("title", "");
                         String text = obj.optString("text", "");
-                        String date = obj.optString("published_date", "");
+                        String created = obj.optString("created_date", "");
+                        String published = obj.optString("published_date", "");
                         String image = obj.optString("image", "");
-                        String author = obj.optString("author", "Anonymous");
-                        posts.add(new PostItem(id, title, text, date, image, author));
+                        String author = obj.optString("author", "AnonymousUser");
+
+                        posts.add(new PostItem(id, title, text, created, published, image, author));
+
                     }
                 }
             } catch (Exception e) {
@@ -141,17 +181,14 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         protected void onPostExecute(List<PostItem> posts) {
-            if (posts.isEmpty()) {
-                textView.setText("게시글이 없습니다.");
-                adapter.updateData(new ArrayList<>());
-            } else {
-                textView.setText("게시글 " + posts.size() + "개 불러옴");
-                adapter.updateData(posts);
-                CharSequence q = searchEdit.getText();
-                if (q != null && q.length() > 0) {
-                    adapter.getFilter().filter(q);
-                }
-            }
+            originalList.clear();
+            originalList.addAll(posts);
+
+            // 🔥 최신순 정렬
+            Collections.sort(originalList, (a, b) ->
+                    b.getCreatedDate().compareTo(a.getCreatedDate()));
+
+            applyFilter("all");
         }
     }
 }

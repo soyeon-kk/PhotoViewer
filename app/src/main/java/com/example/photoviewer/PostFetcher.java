@@ -33,6 +33,7 @@ public class PostFetcher {
                 BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
                 StringBuilder jsonBuilder = new StringBuilder();
                 String line;
+
                 while ((line = reader.readLine()) != null) {
                     jsonBuilder.append(line);
                 }
@@ -41,19 +42,29 @@ public class PostFetcher {
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
 
-                    int id = i + 1;
+                    int id = obj.optInt("id", i + 1);
                     String title = obj.optString("title", "제목 없음");
-                    String author = obj.optString("author", "AnonymousUser");
                     String text = obj.optString("text", "");
-                    String date = obj.optString("published_date", "");
+                    String createdDate = obj.optString("created_date", "");
+                    String publishedDate = obj.optString("published_date", "");
                     String image = obj.optString("image", "");
+                    String author = obj.optString("author", "AnonymousUser");
 
-                    // 서버 경로 보정 (상대경로면 절대경로로 바꿔줌)
-                    if (!image.isEmpty() && !image.startsWith("http")) {
-                        image = "https://soyeonkk.pythonanywhere.com" + image;
+                    // 상대경로면 로컬 서버 기준으로 재조립
+                    if (!image.isEmpty() && image.startsWith("/")) {
+                        image = "http://10.0.2.2:8000" + image;
                     }
 
-                    list.add(new PostItem(id, title, author, text, date, image));  // ✅ 여기가 핵심
+                    // 🔥 올바른 생성자 호출 (7개 인자)
+                    list.add(new PostItem(
+                            id,
+                            title,
+                            text,
+                            createdDate,
+                            publishedDate,
+                            image,
+                            author
+                    ));
                 }
 
             } else {
