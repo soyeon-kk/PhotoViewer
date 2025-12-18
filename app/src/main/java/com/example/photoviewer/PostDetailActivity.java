@@ -5,11 +5,12 @@ import android.os.Bundle;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
+
 import androidx.appcompat.app.AppCompatActivity;
+
 import com.squareup.picasso.Picasso;
 
 public class PostDetailActivity extends AppCompatActivity {
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -22,40 +23,47 @@ public class PostDetailActivity extends AppCompatActivity {
         Button btnEdit     = findViewById(R.id.btnEdit);
         Button btnDelete   = findViewById(R.id.btnDelete);
 
-        Intent i = getIntent();
-        int id = i.getIntExtra("id", -1);
-        String title = i.getStringExtra("title");
-        String date = i.getStringExtra("date");
-        String body = i.getStringExtra("body");
-        String image = i.getStringExtra("image");
+        Intent intent = getIntent();
+        final int id         = intent.getIntExtra("id", -1);
+        final String title   = intent.getStringExtra("title");
+        final String date    = intent.getStringExtra("date");
+        final String body    = intent.getStringExtra("body");
 
-        titleText.setText(title);
-        dateText.setText(date);
-        bodyText.setText(body);
+        String img = intent.getStringExtra("image");
+        if (img == null || img.isEmpty()) {
+            img = intent.getStringExtra("imageUrl");
+        }
+        final String imageUrl = FileUtils.normalizeImageUrl(img);
 
-        String url = FileUtils.normalizeImageUrl(image);
-        if (url != null && !url.isEmpty())
-            Picasso.get().load(url).into(imageView);
-        else
+        titleText.setText(title != null ? title : "");
+        dateText.setText(date != null ? date : "");
+        bodyText.setText(body != null ? body : "");
+
+        if (imageUrl != null && !imageUrl.isEmpty()) {
+            Picasso.get().load(imageUrl)
+                    .error(R.drawable.placeholder)
+                    .into(imageView);
+        } else {
             imageView.setImageResource(R.drawable.placeholder);
+        }
 
-        // 수정
         btnEdit.setOnClickListener(v -> {
-            Intent e = new Intent(this, PostEditActivity.class);
-            e.putExtra("post_id", id);
-            e.putExtra("post_title", title);
-            e.putExtra("post_text", body);
-            e.putExtra("post_image", image);
-            startActivity(e);
+            Intent editIntent = new Intent(this, PostEditActivity.class);
+            editIntent.putExtra("id", id);
+            editIntent.putExtra("title", title);
+            editIntent.putExtra("text", body);
+            editIntent.putExtra("imageUrl", imageUrl);
+            startActivity(editIntent);
         });
 
-        // 삭제
         btnDelete.setOnClickListener(v -> {
             new Thread(() -> {
-                boolean ok = PostUploader.deletePost(id);
+                boolean success = PostUploader.deletePost(id);
                 runOnUiThread(() -> {
-                    android.widget.Toast.makeText(this, ok ? "삭제됨" : "삭제 실패", android.widget.Toast.LENGTH_SHORT).show();
-                    if (ok) finish();
+                    android.widget.Toast.makeText(this,
+                            success ? "삭제됨" : "삭제 실패",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    if (success) finish();
                 });
             }).start();
         });

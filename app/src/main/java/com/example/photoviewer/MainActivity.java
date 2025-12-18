@@ -9,21 +9,17 @@ import androidx.appcompat.widget.SwitchCompat;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.AsyncTask;
 import android.os.Bundle;
+import android.os.Handler;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -44,7 +40,12 @@ public class MainActivity extends AppCompatActivity {
     private List<PostItem> originalList = new ArrayList<>();
     private List<PostItem> filteredList = new ArrayList<>();
 
-    private final String SERVER_URL = FileUtils.BASE + "/api_root/Post/";
+    private final String SERVER_URL = "http://10.0.2.2:8000/api_root/Post/";
+
+    // 🔄 자동 감지를 위한 Handler
+    private Handler handler = new Handler();
+    private Runnable autoRefreshTask;
+    private int lastCount = 0; // 🔥 새 게시글 감지 비교용
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,7 +70,6 @@ public class MainActivity extends AppCompatActivity {
         adapter = new PostAdapter(this, filteredList);
         recyclerView.setAdapter(adapter);
 
-        // 다크모드 스위치
         int mode = prefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
         switchDarkMode.setChecked(mode == AppCompatDelegate.MODE_NIGHT_YES);
         switchDarkMode.setOnCheckedChangeListener((btn, isChecked) -> {
@@ -86,21 +86,16 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(MainActivity.this, PostUploadActivity.class))
         );
 
-        // 🔥 필터 버튼 클릭 이벤트
         btnFilterAll.setOnClickListener(v -> applyFilter("all"));
         btnFilterEnter.setOnClickListener(v -> applyFilter("enter"));
         btnFilterExit.setOnClickListener(v -> applyFilter("exit"));
 
         loadPosts();
+        startAutoRefresh(); // 🔥 자동 감지 시작
 
         swipeRefresh.setOnRefreshListener(() -> {
-            new LoadPostsTask() {
-                @Override
-                protected void onPostExecute(List<PostItem> posts) {
-                    super.onPostExecute(posts);
-                    swipeRefresh.setRefreshing(false);
-                }
-            }.execute(SERVER_URL);
+            loadPosts();
+            swipeRefresh.setRefreshing(false);
         });
 
         searchEdit.addTextChangedListener(new TextWatcher() {
@@ -121,11 +116,45 @@ public class MainActivity extends AppCompatActivity {
         new LoadPostsTask().execute(SERVER_URL);
     }
 
+    // 🔥 자동 감지 기능 (3초마다 실행)
+    private void startAutoRefresh() {
+        autoRefreshTask = new Runnable() {
+            @Override
+            public void run() {
+                new LoadPostsTask().execute(SERVER_URL);
+                handler.postDelayed(this, 3000);
+            }
+        };
+        handler.post(autoRefreshTask);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacks(autoRefreshTask);
+    }
+
+    // 🔔 새 게시글 알림 (소리 + 팝업)
+    private void triggerAlert() {
+        try {
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100);
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP);
+        } catch (Exception ignored) {}
+
+        runOnUiThread(() -> {
+            new androidx.appcompat.app.AlertDialog.Builder(MainActivity.this)
+                    .setTitle("새 침입 감지 발생!")
+                    .setMessage("서버에서 새로운 이벤트가 감지되었습니다.")
+                    .setPositiveButton("확인", null)
+                    .show();
+        });
+    }
+
     private void applyFilter(String type) {
         filteredList.clear();
 
         for (PostItem item : originalList) {
-            String text = item.getText();
+            String text = item.getText();   // ← 여기 수정됨
 
             switch (type) {
                 case "enter":
@@ -143,52 +172,31 @@ public class MainActivity extends AppCompatActivity {
         adapter.updateData(filteredList);
     }
 
+
     private class LoadPostsTask extends AsyncTask<String, Void, List<PostItem>> {
         @Override
         protected List<PostItem> doInBackground(String... urls) {
-            List<PostItem> posts = new ArrayList<>();
-            try {
-                URL url = new URL(urls[0]);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-
-                if (conn.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                    StringBuilder jsonBuilder = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) jsonBuilder.append(line);
-
-                    JSONArray array = new JSONArray(jsonBuilder.toString());
-                    for (int i = 0; i < array.length(); i++) {
-                        JSONObject obj = array.getJSONObject(i);
-                        int id = obj.optInt("id", 0);
-                        String title = obj.optString("title", "");
-                        String text = obj.optString("text", "");
-                        String created = obj.optString("created_date", "");
-                        String published = obj.optString("published_date", "");
-                        String image = obj.optString("image", "");
-                        String author = obj.optString("author", "AnonymousUser");
-
-                        posts.add(new PostItem(id, title, text, created, published, image, author));
-
-                    }
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-            return posts;
+            return PostFetcher.fetchPosts();
         }
 
         @Override
         protected void onPostExecute(List<PostItem> posts) {
+            if (posts == null) return;
+
+            boolean isNewPost = posts.size() > lastCount;
+            lastCount = posts.size();
+
             originalList.clear();
             originalList.addAll(posts);
 
-            // 🔥 최신순 정렬
             Collections.sort(originalList, (a, b) ->
                     b.getCreatedDate().compareTo(a.getCreatedDate()));
 
             applyFilter("all");
+
+            if (isNewPost) {
+                triggerAlert();  // 🔥 새로운 게시글 감지 시 알림!
+            }
         }
     }
 }

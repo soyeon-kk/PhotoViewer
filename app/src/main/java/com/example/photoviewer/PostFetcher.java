@@ -27,53 +27,37 @@ public class PostFetcher {
             conn.setReadTimeout(5000);
             conn.setRequestMethod("GET");
 
-            int responseCode = conn.getResponseCode();
-            if (responseCode == HttpURLConnection.HTTP_OK) {
+            if (conn.getResponseCode() == HttpURLConnection.HTTP_OK) {
 
                 BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
                 StringBuilder jsonBuilder = new StringBuilder();
                 String line;
 
-                while ((line = reader.readLine()) != null) {
+                while ((line = reader.readLine()) != null)
                     jsonBuilder.append(line);
-                }
 
                 JSONArray array = new JSONArray(jsonBuilder.toString());
+
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
 
-                    int id = obj.optInt("id", i + 1);
+                    int id = obj.optInt("id", 0);
                     String title = obj.optString("title", "제목 없음");
                     String text = obj.optString("text", "");
-                    String createdDate = obj.optString("created_date", "");
-                    String publishedDate = obj.optString("published_date", "");
+                    String created = obj.optString("created_date", "");
+                    String published = obj.optString("published_date", "");
                     String image = obj.optString("image", "");
-                    String author = obj.optString("author", "AnonymousUser");
+                    String author = obj.optString("author", "익명");
 
-                    // 상대경로면 로컬 서버 기준으로 재조립
-                    if (!image.isEmpty() && image.startsWith("/")) {
-                        image = "http://10.0.2.2:8000" + image;
-                    }
-
-                    // 🔥 올바른 생성자 호출 (7개 인자)
-                    list.add(new PostItem(
-                            id,
-                            title,
-                            text,
-                            createdDate,
-                            publishedDate,
-                            image,
-                            author
-                    ));
+                    list.add(new PostItem(id, title, text, created, published, image, author));
                 }
 
             } else {
-                Log.e(TAG, "서버 응답 코드: " + responseCode);
+                Log.e(TAG, "서버 응답 코드 : " + conn.getResponseCode());
             }
 
         } catch (Exception e) {
-            Log.e(TAG, "게시글 불러오기 실패: " + e.getMessage());
-            e.printStackTrace();
+            Log.e(TAG, "POST 불러오기 실패 : " + e.getMessage());
         }
 
         return list;

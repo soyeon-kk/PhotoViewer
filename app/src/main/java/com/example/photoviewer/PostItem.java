@@ -1,8 +1,6 @@
 package com.example.photoviewer;
 
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 
 public class PostItem {
     private int id;
@@ -17,38 +15,56 @@ public class PostItem {
                     String created_date, String published_date,
                     String image, String author) {
         this.id = id;
-        this.title = title != null ? title : "";
-        this.text = text != null ? text : "";
-        this.created_date = created_date != null ? created_date : "";
-        this.published_date = published_date != null ? published_date : "";
-        this.image = image != null ? image : "";
-        this.author = author != null ? author : "AnonymousUser";
+        this.title = title;
+        this.text = text;
+        this.created_date = created_date;
+        this.published_date = published_date;
+        this.image = image;
+        this.author = author;
     }
 
-    public int getId() { return id; }
-    public String getTitle() { return title; }
-    public String getText() { return text; }
+    // ---------- GETTERS ----------
+    public int getId() {
+        return id;
+    }
 
-    /** created_date 또는 published_date 둘 중 하나 표시용 */
-    public String getDate() {
-        if (published_date != null && !published_date.isEmpty())
-            return published_date;
+    public String getTitle() {
+        return title;
+    }
+
+    public String getText() {
+        return text;
+    }
+
+    public String getCreatedDateRaw() {
         return created_date;
     }
 
-    public String getImageUrl() { return image; }
+    public String getPublishedDateRaw() {
+        return published_date;
+    }
 
-    /** 정렬용 LocalDateTime 변환 */
+    public String getDate() {
+        // 화면에 보여줄 날짜: published_date 기준
+        return (published_date != null && !published_date.isEmpty())
+                ? published_date
+                : created_date;
+    }
+
+    public String getImageUrl() {
+        return image;
+    }
+
+    public String getAuthor() {
+        return author;
+    }
+
+    // 날짜 정렬용
     public LocalDateTime getCreatedDate() {
         try {
-            return OffsetDateTime.parse(created_date).toLocalDateTime();
-        } catch (Exception e1) {
-            try {
-                return LocalDateTime.parse(created_date.substring(0, 19),
-                        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"));
-            } catch (Exception e2) {
-                return LocalDateTime.MIN;
-            }
+            return LocalDateTime.parse(created_date.substring(0, 19));
+        } catch (Exception e) {
+            return LocalDateTime.MIN;
         }
     }
 }

@@ -17,8 +17,8 @@ import okhttp3.RequestBody;
 public final class FileUtils {
     private FileUtils() {}
 
-    public static final String BASE = "http://10.0.2.2:8000"; // 에뮬레이터 → PC 로컬
-    // public static final String BASE = "https://soyeonkk.pythonanywhere.com";
+    //public static final String BASE = "http://10.0.2.2:8000"; // 에뮬레이터 → PC 로컬
+    public static final String BASE = "https://soyeonkk.pythonanywhere.com";
 
     /** 텍스트 폼 데이터 */
     public static RequestBody textBody(String s) {
